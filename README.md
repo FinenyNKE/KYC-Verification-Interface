@@ -1,82 +1,141 @@
-# KYC Verification Interface — Stacks Smart Contract
-
-A decentralized know-your-customer (KYC) verification status registry on the Stacks blockchain. Subjects post STX bonds to signal verification intent; bond size determines verification level. The compliance officer controls system access and can seize bonds for violations.
+# KYC Verification Smart Contract
 
 ## Overview
 
-The KYC Verification Interface provides a transparent, on-chain record of verification status without storing personal data. Verification level is a function of the bond posted relative to the treasury — larger bonds yield higher standing. Bonds can be redeemed proportionally, allowing the system to accommodate off-chain KYC workflows.
+The **KYC Verification Smart Contract** is an on-chain identity verification system deployed on the **Stacks blockchain**.  
+It allows users to submit identity proofs by staking a bond and receiving a verification level.  
+A designated **Compliance Officer** can approve, reject, or adjust verification levels.  
+The contract also supports system freeze, bond management, and emergency reclaim mechanisms.
+
+This system is suitable for applications requiring **on-chain KYC**, such as DeFi platforms, NFT marketplaces, or other regulated digital services.
+
+---
 
 ## Features
 
-- **Bond-Based Verification**: Subjects post STX bonds to register verification status
-- **Tiered Levels**: Verification level is proportional to bond size relative to the treasury
-- **Bond Redemption**: Subjects can reclaim their proportional share of the treasury
-- **Bond Seizure**: Compliance officer can slash bonds for policy violations
-- **System Freeze**: All activity can be halted instantly by the compliance officer
-- **Emergency Recovery**: Admin safety drain for contract recovery
+### User Features
+- Submit identity for verification with a bond.
+- Redeem or resubmit verification bonds.
+- Track verification level and bond balance.
+- Check pending verification status.
 
-## Contract Architecture
+### Compliance Officer Features
+- Approve or reject pending verifications.
+- Slash bonds of rejected verifications.
+- Freeze or unfreeze the system in emergencies.
+- Emergency reclaim of contract funds.
+- Seize bonds for compliance reasons.
+- Manually adjust verification levels.
+- Reset pending verification requests.
 
-### Data Structures
+### Security & Governance
+- Operator-only functions for sensitive actions.
+- Bond-based incentive ensures compliance.
+- Pending verification tracking prevents duplicate submissions.
+- Maximum verification level enforced.
+- System-wide freeze in case of attack or maintenance.
 
-| Map | Key | Value | Purpose |
-|-----|-----|-------|---------|
-| `identity-bonds` | `principal` | `uint` | Recorded bond amount per subject |
-| `verification-level` | `principal` | `uint` | Proportional verification level |
+---
 
-### Key Constants
+## Constants & Parameters
 
-| Constant | Value | Description |
-|----------|-------|-------------|
-| `BOND-RATE` | `6` | 6 basis points (0.06%) resubmission fee |
-| `PRECISION-BASE` | `10000` | Divisor for fee calculations |
+| Constant | Description |
+|----------|-------------|
+| `COMPLIANCE-OFFICER` | The principal that manages approvals, slashing, and system controls |
+| `BOND-RATE` | Bond fee rate for verification submissions (0.06% = 6 basis points) |
+| `PRECISION-BASE` | Denominator for basis point calculations (10000) |
+| `MAX-VERIFICATION-LEVEL` | Maximum allowed verification level (5) |
 
-## Function Reference
+---
 
-### Public Functions
+## Data Variables
 
-#### `submit-for-verification (bond-amount uint)`
-Posts `bond-amount` microSTX as a verification bond. Issues proportional verification level to the caller.
+| Variable | Description |
+|----------|-------------|
+| `verified-count` | Total verified identities |
+| `bond-treasury` | STX held as verification bonds |
+| `system-frozen` | Indicates if the system is frozen |
+| `audit-in-progress` | Indicates if an audit is ongoing |
+| `pending-count` | Number of pending verifications |
 
-#### `redeem-bond (level uint)`
-Redeems `level` units for their proportional share of the live treasury balance.
+---
 
-#### `resubmit-verification (bond-amount uint)`
-Re-submits a verification with bond amount plus the processing fee.
+## Maps
 
-#### `set-system-frozen (frozen bool)`
-Compliance officer only. Freezes or unfreezes all contract operations.
+| Map | Description |
+|-----|-------------|
+| `identity-bonds` | Records bond amount for each identity (principal) |
+| `verification-level` | Tracks verification level per identity |
+| `pending-verifications` | Tracks pending verification submissions |
 
-#### `seize-bonds (amount uint)`
-Compliance officer only. Seizes up to `amount` from the bond treasury (e.g. for AML violations).
+---
 
-#### `emergency-reclaim (amount uint)`
-Compliance officer only. Unrestricted emergency withdrawal.
+## Core Functions
 
-### Read-Only Functions
+### Read-Only
 
-| Function | Returns |
-|----------|---------|
-| `get-identity-bond (principal)` | Bond posted by a subject |
-| `get-verification-level (principal)` | Current verification level |
-| `get-verified-count` | Total subjects in the registry |
-| `get-bond-treasury` | Recorded treasury balance |
-| `calculate-bond-fee (uint)` | Processing fee for a given amount |
-| `get-treasury-balance` | Live STX balance of contract |
-| `is-system-frozen` | Whether the system is active |
+| Function | Description |
+|----------|-------------|
+| `get-identity-bond(subject)` | Returns the STX bond of a user |
+| `get-verification-level(subject)` | Returns the verification level of a user |
+| `get-pending-status(subject)` | Returns `true` if the user has a pending verification |
+| `get-verified-count()` | Total verified identities |
+| `get-bond-treasury()` | Total STX in bond treasury |
+| `calculate-bond-fee(amount)` | Calculates the processing fee for a bond submission |
+| `get-treasury-balance()` | Contract’s live STX balance |
+| `is-system-frozen()` | Returns system freeze status |
+
+### User Functions
+
+| Function | Description |
+|----------|-------------|
+| `submit-for-verification(bond-amount)` | Submit identity and bond for verification |
+| `redeem-bond(level)` | Redeem bond after verification or re-submission |
+| `resubmit-verification(bond-amount)` | Resubmit verification with processing fee |
+
+### Compliance Officer Functions
+
+| Function | Description |
+|----------|-------------|
+| `approve-verification(subject)` | Approve pending verification |
+| `reject-verification(subject, slash-amount)` | Reject pending verification and slash bond |
+| `set-system-frozen(frozen)` | Freeze/unfreeze the system |
+| `seize-bonds(amount)` | Seize bonds for compliance purposes |
+| `emergency-reclaim(amount)` | Emergency withdrawal of funds |
+| `increase-verification-level(subject, levels)` | Manually increase verification level |
+| `decrease-verification-level(subject, levels)` | Manually decrease verification level |
+| `reset-pending(subject)` | Reset pending verification request |
+
+---
 
 ## Error Codes
 
-| Code | Constant | Meaning |
-|------|----------|---------|
-| `u400` | `ERR-OFFICER-ONLY` | Caller is not the compliance officer |
-| `u401` | `ERR-ALREADY-VERIFIED` | Subject is already verified |
-| `u402` | `ERR-IDENTITY-NOT-FOUND` | No record for this subject |
-| `u403` | `ERR-INVALID-LEVEL` | Requested level exceeds balance |
-| `u404` | `ERR-SYSTEM-FROZEN` | System is currently frozen |
-| `u405` | `ERR-VERIFICATION-PENDING` | Prior submission still pending |
-| `u406` | `ERR-BOND-INSUFFICIENT` | Bond amount too low |
-| `u407` | `ERR-TRANSFER-FAILED` | STX transfer failed |
-| `u408` | `ERR-LEVEL-CALC-FAULT` | Division by zero in level calc |
-| `u409` | `ERR-BOND-SHORTFALL` | Seizure exceeds treasury |
-| `u410` | `ERR-RECLAIM-FAILED` | Emergency reclaim failed |
+| Error | Code | Description |
+|-------|------|-------------|
+| `ERR-OFFICER-ONLY` | u400 | Function restricted to compliance officer |
+| `ERR-ALREADY-VERIFIED` | u401 | Identity already verified |
+| `ERR-IDENTITY-NOT-FOUND` | u402 | Identity not registered |
+| `ERR-INVALID-LEVEL` | u403 | Level operation invalid (too high or low) |
+| `ERR-SYSTEM-FROZEN` | u404 | System is frozen |
+| `ERR-VERIFICATION-PENDING` | u405 | Verification already pending |
+| `ERR-BOND-INSUFFICIENT` | u406 | Insufficient bond |
+| `ERR-TRANSFER-FAILED` | u407 | STX transfer failed |
+| `ERR-LEVEL-CALC-FAULT` | u408 | Error calculating verification level |
+| `ERR-BOND-SHORTFALL` | u409 | Not enough bond for slashing |
+| `ERR-RECLAIM-FAILED` | u410 | Emergency reclaim failed |
+| `ERR-NO-PENDING` | u411 | No pending verification to act on |
+| `ERR-LEVEL-OVERFLOW` | u412 | Verification level exceeds maximum |
+
+---
+
+## Usage Example
+
+```clarity
+;; User submits identity for verification
+(submit-for-verification u5000000)
+
+;; Officer approves verification
+(approve-verification 'ST1EXAMPLE...')
+
+;; Check verification level
+(get-verification-level 'ST1EXAMPLE...')
